@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Linux Server Health Monitor</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+:root{--bg:#eef2f4;--card:#fff;--ink:#14212b;--mute:#5d6b76;--line:#d5dde2;--ok:#1b8a5a;--warn:#b7791f;--crit:#c0392b;--accent:#1f5f8b;--okbg:#e2f4ea;--warnbg:#fbf0d9;--critbg:#f9e1de;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f171d;--card:#17222b;--ink:#e6edf1;--mute:#93a3ae;--line:#2a3944;--ok:#4cc38a;--warn:#e3a94a;--crit:#ef7b6e;--accent:#6bb3e0;--okbg:#14352a;--warnbg:#3b2f14;--critbg:#3d1d1a}}
+:root[data-theme="dark"]{--bg:#0f171d;--card:#17222b;--ink:#e6edf1;--mute:#93a3ae;--line:#2a3944;--ok:#4cc38a;--warn:#e3a94a;--crit:#ef7b6e;--accent:#6bb3e0;--okbg:#14352a;--warnbg:#3b2f14;--critbg:#3d1d1a}
+*{box-sizing:border-box}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 15px/1.5 "IBM Plex Sans",system-ui,sans-serif}
+.wrap{max-width:1040px;margin:0 auto;padding:20px 16px 48px}
+.mono{font-family:"IBM Plex Mono",ui-monospace,monospace}
+header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-bottom:16px}
+h1{font-size:20px;margin:0;font-weight:600}
+.sub{color:var(--mute);font-size:13px}
+.banner{border-radius:10px;padding:22px 24px;display:flex;flex-wrap:wrap;gap:16px;align-items:center;justify-content:space-between;border:1px solid var(--line);background:var(--card)}
+.banner.healthy{background:var(--okbg);border-color:var(--ok)}
+.banner.warning{background:var(--warnbg);border-color:var(--warn)}
+.banner.critical{background:var(--critbg);border-color:var(--crit)}
+.status{font-size:44px;font-weight:600;letter-spacing:-.02em;line-height:1}
+.healthy .status{color:var(--ok)}.warning .status{color:var(--warn)}.critical .status{color:var(--crit)}
+.meta{display:grid;grid-template-columns:auto auto;gap:2px 18px;font-size:13px}
+.meta dt{color:var(--mute)}.meta dd{margin:0}
+.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));margin:14px 0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:16px}
+.card h2{font-size:14px;margin:0 0 8px;font-weight:600}
+.gauge{display:flex;align-items:center;gap:14px}
+.gauge svg{width:92px;height:92px;flex:none}
+.val{font-size:30px;font-weight:600;line-height:1}
+.state{font-size:13px;color:var(--mute);margin-top:4px}
+.net{display:flex;align-items:center;gap:10px;font-size:24px;font-weight:600}
+.dot{width:12px;height:12px;border-radius:50%;background:var(--ok)}
+.dot.off{background:var(--crit)}
+.two{display:grid;gap:14px;grid-template-columns:1.5fr 1fr}
+@media(max-width:760px){.two{grid-template-columns:1fr}.status{font-size:34px}}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+th{color:var(--mute);font-weight:500}
+tr.sel{background:var(--okbg)}
+tbody tr[data-i]{cursor:pointer}
+tbody tr[data-i]:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.tag{padding:1px 8px;border-radius:99px;font-size:12px;font-weight:500}
+.tag.HEALTHY{background:var(--okbg);color:var(--ok)}.tag.WARNING{background:var(--warnbg);color:var(--warn)}.tag.CRITICAL{background:var(--critbg);color:var(--crit)}
+.alert{display:flex;gap:8px;padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}
+.alert:last-child{border:0}
+.legend{display:flex;gap:14px;font-size:12px;color:var(--mute);margin-top:6px;flex-wrap:wrap}
+.legend i{display:inline-block;width:10px;height:3px;margin-right:5px;vertical-align:middle}
+label{display:block;font-size:13px;color:var(--mute);margin:8px 0 2px}
+input[type=number]{width:80px;padding:5px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);font:inherit}
+textarea{width:100%;min-height:96px;padding:8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);font:12px/1.4 "IBM Plex Mono",monospace}
+button{padding:7px 14px;border-radius:6px;border:1px solid var(--accent);background:var(--accent);color:#fff;font:500 13px "IBM Plex Sans",sans-serif;cursor:pointer}
+button.ghost{background:transparent;color:var(--accent)}
+.row{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;align-items:center}
+.err{color:var(--crit);font-size:13px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div><h1>Linux Server Health Monitor</h1><div class="sub">Dashboard for the Bash monitoring scripts in uniqueradha/linux-mini-project-</div></div>
+  <button class="ghost" id="theme" type="button">Switch theme</button>
+</header>
+
+<section class="banner" id="banner" aria-live="polite">
+  <div><div class="state" style="margin:0 0 6px">System health</div><div class="status" id="status">–</div></div>
+  <dl class="meta mono">
+    <dt>Hostname</dt><dd id="host">–</dd>
+    <dt>Uptime</dt><dd id="up">–</dd>
+    <dt>Checked</dt><dd id="when">–</dd>
+  </dl>
+</section>
+
+<section class="grid" id="gauges"></section>
+
+<section class="two">
+  <div class="card">
+    <h2>Resource history</h2>
+    <div id="chart"></div>
+    <div class="legend"><span><i style="background:var(--accent)"></i>CPU</span><span><i style="background:var(--ok)"></i>Memory</span><span><i style="background:var(--warn)"></i>Disk</span><span><i style="background:var(--crit);height:1px"></i>Critical threshold</span></div>
+  </div>
+  <div class="card"><h2>Alerts</h2><div id="alerts"></div></div>
+</section>
+
+<section class="card" style="margin-top:14px">
+  <h2>Top processes</h2>
+  <div class="scroll"><table class="mono"><thead><tr><th>User</th><th>PID</th><th>%CPU</th><th>%MEM</th><th>Command</th></tr></thead><tbody id="procs"></tbody></table></div>
+</section>
+
+<section class="two" style="margin-top:14px">
+  <div class="card">
+    <h2>Log file (system.log)</h2>
+    <div class="scroll"><table class="mono"><thead><tr><th>Time</th><th>CPU</th><th>RAM</th><th>Disk</th><th>Net</th><th>Health</th></tr></thead><tbody id="log"></tbody></table></div>
+    <div class="sub" style="margin-top:6px">Select a row to view that check.</div>
+  </div>
+  <div class="card">
+    <h2>Thresholds (config.sh)</h2>
+    <label for="tw">Warning at (%)</label><input type="number" id="tw" min="1" max="100" value="60">
+    <label for="tc">Critical at (%)</label><input type="number" id="tc" min="1" max="100" value="80">
+    <h2 style="margin-top:18px">Load your own log</h2>
+    <label for="paste">Paste lines from logs/system.log</label>
+    <textarea id="paste" spellcheck="false" placeholder="[2026-08-16 21:11:01] CPU=2.2% RAM=65% DISK=82% NETWORK=ONLINE HEALTH=CRITICAL"></textarea>
+    <div class="row"><button type="button" id="load">Load log</button><button type="button" class="ghost" id="reset">Reset sample</button><span class="err" id="err"></span></div>
+  </div>
+</section>
+</div>
+
+<script>
+var SAMPLE="[2026-08-16 11:21:03] CPU=3.3% RAM=51% DISK=80% NETWORK=ONLINE HEALTH=CRITICAL\n[2026-08-16 20:57:46] CPU=5.4% RAM=62% DISK=82% NETWORK=ONLINE HEALTH=CRITICAL\n[2026-08-16 21:00:01] CPU=3.3% RAM=63% DISK=82% NETWORK=ONLINE HEALTH=CRITICAL\n[2026-08-16 21:10:02] CPU=15.6% RAM=65% DISK=82% NETWORK=ONLINE HEALTH=CRITICAL\n[2026-08-16 21:11:01] CPU=2.2% RAM=65% DISK=82% NETWORK=ONLINE HEALTH=CRITICAL";
+var PROCS=[["uniquer+",4751,13.5,9.6,"firefox --new-window"],["uniquer+",5401,11.6,13.7,"firefox -contentproc (tab)"],["uniquer+",3756,9.7,6.3,"/usr/bin/gnome-shell"],["uniquer+",5544,8.3,9.7,"firefox -contentproc (tab)"],["uniquer+",3511,1.9,1.8,"/usr/bin/pipewire-pulse"]];
+var HOST="RADHAKRISHNAN",UP="up 1 hour, 13 minutes";
+var entries=[],sel=0;
+var $=function(id){return document.getElementById(id)};
+function parse(t){var re=/\[(.+?)\]\s*CPU=([\d.]+)%\s*RAM=(\d+)%\s*DISK=(\d+)%\s*NETWORK=(\w+)\s*HEALTH=(\w+)/,out=[];
+ t.split("\n").forEach(function(l){var m=l.match(re);if(m)out.push({t:m[1],cpu:+m[2],mem:+m[3],disk:+m[4],net:m[5],h:m[6]})});return out}
+function th(){return{w:+$("tw").value||60,c:+$("tc").value||80}}
+function health(e){var t=th();if(e.cpu>=t.c||e.mem>=t.c||e.disk>=t.c)return"CRITICAL";if(e.cpu>=t.w||e.mem>=t.w||e.disk>=t.w)return"WARNING";return"HEALTHY"}
+function lvl(v){var t=th();return v>=t.c?"crit":v>=t.w?"warn":"ok"}
+var LBL={crit:"Over critical threshold",warn:"Over warning threshold",ok:"Normal"};
+function gauge(name,v){var l=lvl(v),r=38,c=2*Math.PI*r,d=c*Math.min(v,100)/100;
+ return '<div class="card"><h2>'+name+'</h2><div class="gauge"><svg viewBox="0 0 100 100" role="img" aria-label="'+name+' '+v+' percent"><circle cx="50" cy="50" r="'+r+'" fill="none" stroke="var(--line)" stroke-width="10"/><circle cx="50" cy="50" r="'+r+'" fill="none" stroke="var(--'+l+')" stroke-width="10" stroke-linecap="round" stroke-dasharray="'+d+' '+c+'" transform="rotate(-90 50 50)"/></svg><div><div class="val mono">'+v+'%</div><div class="state">'+LBL[l]+'</div></div></div></div>'}
+function chart(){var W=600,H=170,p=26,n=entries.length;if(n<1){$("chart").innerHTML="";return}
+ var x=function(i){return p+(n==1?(W-2*p)/2:i*(W-2*p)/(n-1))},y=function(v){return H-p-(H-2*p)*Math.min(v,100)/100};
+ var s='<svg viewBox="0 0 '+W+' '+H+'" style="width:100%;height:auto" role="img" aria-label="CPU, memory and disk usage over time">';
+ [0,50,100].forEach(function(g){s+='<line x1="'+p+'" x2="'+(W-p)+'" y1="'+y(g)+'" y2="'+y(g)+'" stroke="var(--line)"/><text x="2" y="'+(y(g)+4)+'" font-size="10" fill="var(--mute)">'+g+'</text>'});
+ s+='<line x1="'+p+'" x2="'+(W-p)+'" y1="'+y(th().c)+'" y2="'+y(th().c)+'" stroke="var(--crit)" stroke-dasharray="4 3"/>';
+ [["cpu","--accent"],["mem","--ok"],["disk","--warn"]].forEach(function(k){
+  s+='<polyline fill="none" stroke="var('+k[1]+')" stroke-width="2" points="'+entries.map(function(e,i){return x(i)+","+y(e[k[0]])}).join(" ")+'"/>';
+  entries.forEach(function(e,i){s+='<circle cx="'+x(i)+'" cy="'+y(e[k[0]])+'" r="'+(i==sel?4:2.5)+'" fill="var('+k[1]+')"/>'})});
+ $("chart").innerHTML=s+"</svg>"}
+function render(){var e=entries[sel];if(!e){$("status").textContent="No data";return}
+ var h=health(e);$("status").textContent=h;$("banner").className="banner "+h.toLowerCase();
+ $("host").textContent=HOST;$("up").textContent=UP;$("when").textContent=e.t;
+ $("gauges").innerHTML=gauge("CPU usage",e.cpu)+gauge("Memory usage",e.mem)+gauge("Disk usage (/)",e.disk)+'<div class="card"><h2>Network</h2><div class="net"><span class="dot'+(e.net=="ONLINE"?"":" off")+'"></span>'+e.net+'</div><div class="state">Ping to 8.8.8.8</div></div>';
+ var t=th(),al=[];
+ [["CPU",e.cpu],["Memory",e.mem],["Disk",e.disk]].forEach(function(r){var l=lvl(r[1]);if(l!="ok")al.push('<div class="alert"><span>'+(l=="crit"?"🔴":"🟠")+'</span><span>'+r[0]+' is at '+r[1]+'% ('+(l=="crit"?"critical":"warning")+' level '+(l=="crit"?t.c:t.w)+'%)</span></div>')});
+ if(e.net!="ONLINE")al.push('<div class="alert"><span>🔴</span><span>Network is offline</span></div>');
+ $("alerts").innerHTML=al.join("")||'<div class="alert"><span>✅</span><span>All resources are within limits.</span></div>';
+ $("log").innerHTML=entries.map(function(r,i){return '<tr data-i="'+i+'" tabindex="0" class="'+(i==sel?"sel":"")+'"><td>'+r.t+'</td><td>'+r.cpu+'%</td><td>'+r.mem+'%</td><td>'+r.disk+'%</td><td>'+r.net+'</td><td><span class="tag '+health(r)+'">'+health(r)+'</span></td></tr>'}).join("");
+ chart()}
+$("procs").innerHTML=PROCS.map(function(p){return "<tr><td>"+p[0]+"</td><td>"+p[1]+"</td><td>"+p[2]+"</td><td>"+p[3]+"</td><td>"+p[4]+"</td></tr>"}).join("");
+function pick(ev){var tr=ev.target.closest("tr[data-i]");if(tr){sel=+tr.dataset.i;render()}}
+$("log").addEventListener("click",pick);
+$("log").addEventListener("keydown",function(ev){if(ev.key=="Enter"||ev.key==" "){ev.preventDefault();pick(ev)}});
+function set(list){entries=list;sel=list.length-1;render()}
+$("load").onclick=function(){var l=parse($("paste").value);if(!l.length){$("err").textContent="No valid log lines found. Use the system.log format.";return}$("err").textContent="";set(l)};
+$("reset").onclick=function(){$("err").textContent="";$("paste").value="";set(parse(SAMPLE))};
+$("tw").oninput=$("tc").oninput=render;
+$("theme").onclick=function(){var r=document.documentElement,d=r.getAttribute("data-theme")||(matchMedia("(prefers-color-scheme:dark)").matches?"dark":"light");r.setAttribute("data-theme",d=="dark"?"light":"dark")};
+set(parse(SAMPLE));
+</script>
+</body>
+</html>
